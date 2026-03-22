@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeCheck — Emoji Mood Picker</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --dark-bg: #0f0f0f;
+            --transition-timing: cubic-bezier(0.34, 1.56, 0.64, 1);
+            --transition-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: linear-gradient(135deg, var(--dark-bg) 0%, #1a1a1a 100%);
+            color: #fff;
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: background 1.2s var(--transition-smooth);
+            position: relative;
+        }
+
+        /* Noise overlay texture */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100" height="100" fill="white" filter="url(%23noise)"/></svg>');
+            opacity: 0.02;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Floating badge */
+        .vibe-nudge {
+            position: fixed;
+            top: 1.5rem;
+            right: 1.5rem;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 0.75rem 1.25rem;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: all 0.3s var(--transition-smooth);
+            z-index: 100;
+            user-select: none;
+        }
+
+        .vibe-nudge:hover {
+            background: rgba(255, 255, 255, 0.15);
+            transform: scale(1.05);
+        }
+
+        .vibe-nudge.wiggle {
+            animation: wiggle 0.5s ease-in-out;
+        }
+
+        @keyframes wiggle {
+            0%, 100% { transform: translateX(0) rotate(0deg); }
+            25% { transform: translateX(-8px) rotate(-2deg); }
+            75% { transform: translateX(8px) rotate(2deg); }
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 3rem 1.5rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 4rem;
+            animation: fadeInDown 0.8s var(--transition-smooth);
+        }
+
+        .app-title {
+            font-size: clamp(2.5rem, 8vw, 4rem);
+            font-weight: 700;
+            letter-spacing: -0.04em;
+            background: linear-gradient(135deg, #fff 0%, #e0e0e0 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+        }
+
+        .tagline {
+            font-size: 1.1rem;
+            color: rgba(255, 255, 255, 0.6);
+            font-weight: 400;
+            letter-spacing: 0.05em;
+        }
+
+        @keyframes fadeInDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Mood Grid */
+        .mood-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 4rem;
+            justify-items: center;
+        }
+
+        @media (max-width: 768px) {
+            .mood-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 1rem;
+                max-width: 100%;
+            }
+        }
+
+        .mood-btn {
+            width: 100px;
+            height: 100px;
+            border: none;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 16px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: all 0.3s var(--transition-smooth);
+            animation: popIn 0.6s var(--transition-timing) backwards;
+        }
+
+        @media (max-width: 768px) {
+            .mood-btn {
+                width: 90px;
+                height: 90px;
+            }
+        }
+
+        /* Staggered pop-in animation */
+        .mood-btn {
+            animation-delay: calc(var(--index) * 0.08s);
+        }
+
+        @keyframes popIn {
+            from {
+                opacity: 0;
+                transform: scale(0.2) translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .mood-emoji {
+            font-size: 2.5rem;
+            line-height: 1;
+        }
+
+        .mood-label {
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: rgba(255, 255, 255, 0.7);
+            text-align: center;
+        }
+
+        .mood-btn:hover {
+            transform: scale(1.1);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 8px 32px rgba(255, 255, 255, 0.1);
+        }
+
+        .mood-btn.selected {
+            animation: pulse 0.6s var(--transition-timing);
+        }
+
+        .mood-btn:not(.selected):not(:hover) {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                box-shadow: 0 0 0 0 currentColor;
+            }
+            50% {
+                transform: scale(1.15);
+            }
+            100% {
+                transform: scale(1.15);
+                box-shadow: 0 0 0 8px rgba(255, 255, 255, 0);
+            }
+        }
+
+        /* Reveal Section */
+        .reveal-section {
+            position: fixed;
+            bottom: -100%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 600px;
+            background: rgba(15, 15, 15, 0.8);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 3rem 2rem;
+            text-align: center;
+            z-index: 50;
+            transition: bottom 0.8s var(--transition-smooth);
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .reveal-section.active {
+            bottom: 2rem;
+            animation: slideUp 0.8s var(--transition-smooth);
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .reveal-section {
+                width: 95%;
+                padding: 2rem 1.5rem;
+            }
+        }
+
+        .reveal-emoji {
+            font-size: 4rem;
+            margin-bottom: 1.5rem;
+            animation: emojiPop 0.6s var(--transition-timing);
+        }
+
+        @keyframes emojiPop {
+            from {
+                transform: scale(0) rotate(-180deg);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1) rotate(0);
+                opacity: 1;
+            }
+        }
+
+        .reveal-label {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 1.5rem;
+            letter-spacing: -0.02em;
+        }
+
+        .reveal-quote {
+            font-size: 1.2rem;
+            font-style: italic;
+            color: rgba(255, 255, 255, 0.85);
+            margin-bottom: 2rem;
+            line-height: 1.6;
+            position: relative;
+            padding: 0 1rem;
+        }
+
+        .reveal-quote::before,
+        .reveal-quote::after {
+            content: '"';
+            font-size: 1.5rem;
+            color: rgba(255, 255, 255, 0.3);
+        }
+
+        .reveal-song {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.75);
+            margin-bottom: 2rem;
+        }
+
+        .song-icon {
+            font-size: 1.3rem;
+        }
+
+        .pick-again-btn {
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #fff;
+            padding: 0.75rem 2.5rem;
+            border-radius: 50px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: 'Space Grotesk', sans-serif;
+            transition: all 0.3s var(--transition-smooth);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .pick-again-btn:hover {
+            background: rgba(255, 255, 255, 0.25);
+            transform: scale(1.05);
+        }
+
+        .pick-again-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Accessibility */
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Floating badge -->
+    <div class="vibe-nudge" id="vibeNudge">✨ How's your vibe?</div>
+
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1 class="app-title">VibeCheck</h1>
+            <p class="tagline">How are you, really?</p>
+        </div>
+
+        <!-- Mood Grid -->
+        <div class="mood-grid" id="moodGrid"></div>
+    </div>
+
+    <!-- Reveal Section -->
+    <div class="reveal-section" id="revealSection">
+        <div class="reveal-emoji" id="revealEmoji"></div>
+        <h2 class="reveal-label" id="revealLabel"></h2>
+        <p class="reveal-quote" id="revealQuote"></p>
+        <div class="reveal-song">
+            <span class="song-icon">🎵</span>
+            <span id="revealSong"></span>
+        </div>
+        <button class="pick-again-btn" id="pickAgainBtn">Pick Again</button>
+    </div>
+
+    <script>
+        // ===== MOOD DATA =====
+        const moods = [
+            {
+                emoji: "🔥",
+                label: "Hyped",
+                quote: "The only limit is the one you set in your mind — go break it.",
+                song: "Good as Hell — Lizzo",
+                gradient: ["#ff6b35", "#f7931e"],
+                accent: "#ffd60a"
+            },
+            {
+                emoji: "🌧️",
+                label: "Melancholy",
+                quote: "Some days you're the rain. Some days you're the window.",
+                song: "Skinny Love — Bon Iver",
+                gradient: ["#2c3e50", "#bdc3c7"],
+                accent: "#a8c0cc"
+            },
+            {
+                emoji: "☕",
+                label: "Cozy",
+                quote: "Stay home, stay warm, stay safe. The world can wait.",
+                song: "Falling — Harry Styles",
+                gradient: ["#8B4513", "#D2B48C"],
+                accent: "#F5DEB3"
+            },
+            {
+                emoji: "✨",
+                label: "Creative",
+                quote: "Your imagination is your greatest superpower.",
+                song: "Midnight City — M83",
+                gradient: ["#667eea", "#764ba2"],
+                accent: "#a0aec0"
+            },
+            {
+                emoji: "💪",
+                label: "Confident",
+                quote: "You are stronger than you think and braver than you believe.",
+                song: "Don't Stop Me Now — Queen",
+                gradient: ["#1e3c72", "#2a5298"],
+                accent: "#00d4ff"
+            },
+            {
+                emoji: "🌊",
+                label: "Chill",
+                quote: "Let it flow. You can't rush the tide.",
+                song: "Re: Stacks — Bon Iver",
+                gradient: ["#00d2fc", "#3a7bd5"],
+                accent: "#7be495"
+            },
+            {
+                emoji: "🌹",
+                label: "Romantic",
+                quote: "You make the dark look light.",
+                song: "Put Your Records On — Corinne Bailey Rae",
+                gradient: ["#ff1654", "#ff1654"],
+                accent: "#ffb6c1"
+            },
+            {
+                emoji: "🧠",
+                label: "Thoughtful",
+                quote: "Sometimes the best journey is the one within.",
+                song: "Night Moves — STRFKR",
+                gradient: ["#16213e", "#0f3460"],
+                accent: "#e94560"
+            },
+            {
+                emoji: "🎪",
+                label: "Playful",
+                quote: "Life is too short to be serious all the time.",
+                song: "Walking on Sunshine — Katrina & The Waves",
+                gradient: ["#fa709a", "#fee140"],
+                accent: "#ffd700"
+            },
+            {
+                emoji: "🕉️",
+                label: "Peaceful",
+                quote: "In the silence, find yourself.",
+                song: "Weightless — Marconi Union",
+                gradient: ["#134e5e", "#71b280"],
+                accent: "#a8e6cf"
+            },
+            {
+                emoji: "🌙",
+                label: "Nostalgic",
+                quote: "The best time is now, the best memories are those we haven't made yet.",
+                song: "Dreams — The Cranberries",
+                gradient: ["#2e1a47", "#472b62"],
+                accent: "#c8a0d6"
+            },
+            {
+                emoji: "🚀",
+                label: "Ambitious",
+                quote: "You've got dreams bigger than your excuses. Choose the dream.",
+                song: "Eye of the Tiger — Survivor",
+                gradient: ["#fa7921", "#fdb833"],
+                accent: "#ffed4e"
+            },
+            {
+                emoji: "😰",
+                label: "Anxious",
+                quote: "This feeling is temporary. You've survived 100% of your bad days.",
+                song: "Hurt — Johnny Cash",
+                gradient: ["#5f4e8b", "#a96da3"],
+                accent: "#ddb3d9"
+            }
+        ];
+
+        // ===== DOM ELEMENTS =====
+        const moodGrid = document.getElementById('moodGrid');
+        const revealSection = document.getElementById('revealSection');
+        const revealEmoji = document.getElementById('revealEmoji');
+        const revealLabel = document.getElementById('revealLabel');
+        const revealQuote = document.getElementById('revealQuote');
+        const revealSong = document.getElementById('revealSong');
+        const pickAgainBtn = document.getElementById('pickAgainBtn');
+        const vibeNudge = document.getElementById('vibeNudge');
+
+        let currentMood = null;
+
+        // ===== CREATE MOOD BUTTONS =====
+        function createMoodButtons() {
+            moodGrid.innerHTML = '';
+            moods.forEach((mood, index) => {
+                const button = document.createElement('button');
+                button.className = 'mood-btn';
+                button.style.setProperty('--index', index);
+                button.innerHTML = `
+                    <div class="mood-emoji">${mood.emoji}</div>
+                    <div class="mood-label">${mood.label}</div>
+                `;
+                button.addEventListener('click', () => selectMood(mood, button));
+                moodGrid.appendChild(button);
+            });
+        }
+
+        // ===== SELECT MOOD =====
+        function selectMood(mood, buttonElement) {
+            currentMood = mood;
+
+            // Update background
+            document.body.style.background = `linear-gradient(135deg, ${mood.gradient[0]} 0%, ${mood.gradient[1]} 100%)`;
+
+            // Update button states
+            document.querySelectorAll('.mood-btn').forEach(btn => {
+                if (btn === buttonElement) {
+                    btn.classList.add('selected');
+                    btn.style.color = mood.accent;
+                    btn.style.boxShadow = `0 0 0 3px ${mood.accent}`;
+                } else {
+                    btn.classList.remove('selected');
+                    btn.style.color = '';
+                    btn.style.boxShadow = '';
+                }
+            });
+
+            // Update reveal section
+            revealEmoji.textContent = mood.emoji;
+            revealLabel.textContent = mood.label;
+            revealLabel.style.color = mood.accent;
+            revealQuote.textContent = mood.quote;
+            revealSong.innerHTML = `<span class="song-icon">🎵</span> <span>${mood.song}</span>`;
+
+            // Show reveal section
+            revealSection.classList.add('active');
+
+            // Update browser tab title
+            document.title = `${mood.emoji} ${mood.label} | VibeCheck`;
+        }
+
+        // ===== PICK AGAIN =====
+        function pickAgain() {
+            // Reset background
+            document.body.style.background = `linear-gradient(135deg, #0f0f0f 0%, #1a1a1a 100%)`;
+
+            // Reset buttons
+            document.querySelectorAll('.mood-btn').forEach(btn => {
+                btn.classList.remove('selected');
+                btn.style.color = '';
+                btn.style.boxShadow = '';
+            });
+
+            // Hide reveal section
+            revealSection.classList.remove('active');
+
+            // Reset tab title
+            document.title = 'VibeCheck — Emoji Mood Picker';
+
+            currentMood = null;
+        }
+
+        // ===== VIBE NUDGE =====
+        function vibeWiggle() {
+            vibeNudge.classList.add('wiggle');
+            const moodGrid = document.getElementById('moodGrid');
+            moodGrid.style.animation = 'none';
+            setTimeout(() => {
+                moodGrid.style.animation = '';
+            }, 10);
+            setTimeout(() => {
+                vibeNudge.classList.remove('wiggle');
+            }, 500);
+        }
+
+        // ===== EVENT LISTENERS =====
+        pickAgainBtn.addEventListener('click', pickAgain);
+        vibeNudge.addEventListener('click', vibeWiggle);
+
+        // ===== INITIALIZE =====
+        createMoodButtons();
+    </script>
+</body>
+</html>
